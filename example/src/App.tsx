@@ -34,17 +34,17 @@ export default function App() {
     requestPermissions();
 
     // 2. Eventleri Dinlemeye Başla
-    const rpmListener = Obd2Manager.addListener(Obd2EventName.RPM_DATA, (data) => setRpm(data.rpm));
-    const speedListener = Obd2Manager.addListener(Obd2EventName.SPEED_DATA, (data) => setSpeed(data.speed));
-    const tempListener = Obd2Manager.addListener(Obd2EventName.COOLANT_TEMPERATURE, (data) => setCoolantTemp(data.temperature));
-    const loadListener = Obd2Manager.addListener(Obd2EventName.ENGINE_LOAD, (data) => setEngineLoad(data.load));
-    const fuelLvlListener = Obd2Manager.addListener(Obd2EventName.FUEL_LEVEL, (data) => setFuelLevel(data.level));
-    const mafListener = Obd2Manager.addListener(Obd2EventName.MAF_DATA, (data) => setMaf(data.rate));
-    const pressureListener = Obd2Manager.addListener(Obd2EventName.MANIFOLD_PRESSURE, (data) => setManifoldPressure(data.pressure));
-    const throttleListener = Obd2Manager.addListener(Obd2EventName.THROTTLE_POSITION, (data) => setThrottlePosition(data.position));
-    const torqueListener = Obd2Manager.addListener(Obd2EventName.TORQUE_DATA, (data) => setActualTorque(data.actualTorque || 0));
-    const fuelSysListener = Obd2Manager.addListener(Obd2EventName.FUEL_SYSTEM_STATUS, (data) => setFuelSystemStatus(data.status));
-    const fuelRateListener = Obd2Manager.addListener(Obd2EventName.FUEL_RATE, (data) => setFuelRate(data.rate));
+    const rpmListener = Obd2Manager.onPidData(Obd2Pid.RPM, (v) => setRpm(v));
+    const speedListener = Obd2Manager.onPidData(Obd2Pid.SPEED, (v) => setSpeed(v));
+    const tempListener = Obd2Manager.onPidData(Obd2Pid.COOLANT_TEMPERATURE, (v) => setCoolantTemp(v));
+    const loadListener = Obd2Manager.onPidData(Obd2Pid.ENGINE_LOAD, (v) => setEngineLoad(v));
+    const fuelLvlListener = Obd2Manager.onPidData(Obd2Pid.FUEL_LEVEL, (v) => setFuelLevel(v));
+    const mafListener = Obd2Manager.onPidData(Obd2Pid.MAF, (v) => setMaf(v));
+    const pressureListener = Obd2Manager.onPidData(Obd2Pid.MANIFOLD_PRESSURE, (v) => setManifoldPressure(v));
+    const throttleListener = Obd2Manager.onPidData(Obd2Pid.THROTTLE_POSITION, (v) => setThrottlePosition(v));
+    const torqueListener = Obd2Manager.onPidData(Obd2Pid.ACTUAL_TORQUE, (v) => setActualTorque(v));
+    const fuelSysListener = Obd2Manager.onPidData(Obd2Pid.FUEL_SYSTEM_STATUS, (v) => setFuelSystemStatus(v));
+    const fuelRateListener = Obd2Manager.onPidData(Obd2Pid.FUEL_RATE, (v) => setFuelRate(v));
 
     // 3. Bağlantı Durumu Eventini Dinle
     const connListener = Obd2Manager.addListener(Obd2EventName.CONNECTION_STATE_CHANGED, (data) => {

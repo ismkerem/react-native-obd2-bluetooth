@@ -9,8 +9,7 @@ export interface Spec extends TurboModule {
 
 
 
-  getSupportedData(): Promise<Object[]>;
-
+  getSupportedData(): Promise<string>;
   startPolling(pids: string[], intervalMs: number): void;
   stopPolling(): void;
 

@@ -97,14 +97,9 @@ class Obd2Module(reactContext: ReactApplicationContext) :
       stateMap.putString("state", "connected")
       sendEvent("obd2_connection_state_changed", stateMap)
       promise?.resolve(true)
-
-
     } catch (e: Exception) {
       promise?.reject("CONNECTION_FAILED", "Bağlantı kurulamadı: ${e.message}")
-
     }
-
-
   }
 
   override fun disconnect(promise: Promise?) {
@@ -129,7 +124,16 @@ class Obd2Module(reactContext: ReactApplicationContext) :
   }
 
   override fun getSupportedData(promise: Promise?) {
-    TODO("Not yet implemented")
+
+    var map = Arguments.createMap()
+
+    val response = sendCommand("00")
+
+    map.putString("supportedPids",response)
+
+    sendEvent("SUPPORTED_PIDS",map)
+
+
   }
 
   override fun startPolling(
@@ -159,17 +163,13 @@ class Obd2Module(reactContext: ReactApplicationContext) :
 
           Thread.sleep(intervalMs.toLong())
 
-
         } catch (e: Exception) {
           isPolling = false
         }
-
       }
-      pollingThread?.start()
-
     }
 
-
+    pollingThread?.start()
   }
 
   override fun stopPolling() {

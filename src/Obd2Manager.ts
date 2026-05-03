@@ -1,7 +1,9 @@
 import { NativeEventEmitter } from 'react-native';
 import Obd2 from './NativeObd2';
-import { Obd2EventName, type Obd2EventPayloadMap, type BluetoothDevice, type DtcResult, Obd2Pid } from './types';
+import { type BluetoothDevice, type DtcResult, Obd2ServiceMode } from './types/types';
 import { Obd2Parser } from './Obd2Parser';
+import { Obd2Pid } from './types/pids';
+import { Obd2EventName } from './types/eventName';
 
 const obd2Emitter = new NativeEventEmitter(Obd2);
 
@@ -14,85 +16,18 @@ class Obd2Manager {
 
 
   private setupInternalListeners() {
-    const dataListener = obd2Emitter.addListener('obd2_data', ((event: { pid: string, raw: string }) => {
-      const cleanPid = event.pid.startsWith('01') ? event.pid.substring(2) : event.pid;
+    const dataListener = obd2Emitter.addListener(Obd2EventName.DATA, ((event: { pid: string, raw: string }) => {
+      const cleanPid = event.pid.startsWith(Obd2ServiceMode.CURRENT_DATA) ? event.pid.substring(2) : event.pid;
 
       const parsedValue = Obd2Parser.parseRawData(cleanPid, event.raw);
 
       if (parsedValue !== null) {
-        let eventName: Obd2EventName | null = null;
-        const payload: any = { timestamp: Date.now() };
-
-        switch (cleanPid) {
-          case Obd2Pid.RPM:
-            eventName = Obd2EventName.RPM_DATA;
-            payload.rpm = parsedValue;
-            break;
-          case Obd2Pid.SPEED:
-            eventName = Obd2EventName.SPEED_DATA;
-            payload.speed = parsedValue;
-            break;
-          case Obd2Pid.COOLANT_TEMPERATURE:
-            eventName = Obd2EventName.COOLANT_TEMPERATURE;
-            payload.temperature = parsedValue;
-            break;
-          case Obd2Pid.INTAKE_TEMPERATURE:
-            eventName = Obd2EventName.INTAKE_TEMPERATURE;
-            payload.temperature = parsedValue;
-            break;
-          case Obd2Pid.ENGINE_LOAD:
-            eventName = Obd2EventName.ENGINE_LOAD;
-            payload.load = parsedValue;
-            break;
-          case Obd2Pid.THROTTLE_POSITION:
-            eventName = Obd2EventName.THROTTLE_POSITION;
-            payload.position = parsedValue;
-            break;
-          case Obd2Pid.FUEL_LEVEL:
-            eventName = Obd2EventName.FUEL_LEVEL;
-            payload.level = parsedValue;
-            break;
-          case Obd2Pid.FUEL_RATE:
-            eventName = Obd2EventName.FUEL_RATE;
-            payload.rate = parsedValue;
-            break;
-          case Obd2Pid.ACTUAL_TORQUE:
-            eventName = Obd2EventName.TORQUE_DATA;
-            payload.actualTorque = parsedValue;
-            payload.torquePercent = parsedValue;
-            payload.referenceTorque = null;
-            break;
-          case Obd2Pid.REFERENCE_TORQUE:
-            eventName = Obd2EventName.TORQUE_DATA;
-            payload.referenceTorque = parsedValue;
-            payload.actualTorque = null;
-            payload.torquePercent = 0;
-            break;
-          case Obd2Pid.MAF:
-            eventName = Obd2EventName.MAF_DATA;
-            payload.rate = parsedValue;
-            break;
-          case Obd2Pid.MANIFOLD_PRESSURE:
-            eventName = Obd2EventName.MANIFOLD_PRESSURE;
-            payload.pressure = parsedValue;
-            break;
-          case Obd2Pid.TIMING_ADVANCE:
-            eventName = Obd2EventName.TIMING_ADVANCE;
-            payload.advance = parsedValue;
-            break;
-          case Obd2Pid.FUEL_SYSTEM_STATUS:
-            eventName = Obd2EventName.FUEL_SYSTEM_STATUS;
-            payload.status = parsedValue;
-            break;
-        }
-
-        if (eventName) {
-          obd2Emitter.emit(eventName, payload);
-        }
+        obd2Emitter.emit(Obd2EventName.PID_DATA, { pid: cleanPid, value: parsedValue, timestamp: Date.now() });
       }
+
     }) as (...args: unknown[]) => unknown);
 
-    const connListener = obd2Emitter.addListener('obd2_connection_state_changed', ((event: { state: string }) => {
+    const connListener = obd2Emitter.addListener(Obd2EventName.CONNECTION_STATE_CHANGED, ((event: { state: string }) => {
       obd2Emitter.emit(Obd2EventName.CONNECTION_STATE_CHANGED, {
         state: event.state,
         device: null,
@@ -104,9 +39,27 @@ class Obd2Manager {
     this.nativeListeners.push(dataListener, connListener);
   }
 
+  public onPidData(pid: Obd2Pid, callback: (value: number) => void) {
+    return obd2Emitter.addListener(Obd2EventName.PID_DATA, ((data: { pid: string, value: number }) => {
+      if (data.pid === pid) callback(data.value);
+    }) as (...args: unknown[]) => unknown);
+  }
+
   public async getPairedDevices(): Promise<BluetoothDevice[]> {
     const devices = await Obd2.getPairedDevices();
     return devices as unknown as BluetoothDevice[];
+  }
+
+  public async getSupportedData(): Promise<string[]> {
+    const raw = await Obd2.getSupportedData();
+
+    const cleaned = raw
+      .replace(/41 00/i, "")
+      .replace(/\s/g, "");
+
+    const parsed = Obd2Parser.parseSupportedPIDs(cleaned, 0x00);
+
+    return parsed;
   }
 
   public async connect(macAddress: string): Promise<boolean> {
@@ -153,7 +106,7 @@ class Obd2Manager {
 
   public addListener<K extends Obd2EventName>(
     event: K,
-    callback: (data: Obd2EventPayloadMap[K]) => void
+    callback: (data: any) => void
   ) {
     return obd2Emitter.addListener(event, callback as (...args: unknown[]) => unknown);
   }
