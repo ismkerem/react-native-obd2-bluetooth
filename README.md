@@ -24,7 +24,7 @@ A React Native **TurboModule** for communicating with OBD2 adapters over **Class
 | Requirement | Minimum |
 |---|---|
 | React Native | 0.73+ (New Architecture) |
-| Android API | 21+ |
+| Android API | 24+ |
 | Bluetooth | Classic Bluetooth (ELM327 adapter) |
 
 ---
@@ -313,19 +313,10 @@ The library uses `Obd2ServiceMode` internally to format commands:
 | `09` | Vehicle information |
 | `0A` | Permanent DTCs |
 
----
-
-## Contributing
-
-- [Development workflow](CONTRIBUTING.md#development-workflow)
-- [Sending a pull request](CONTRIBUTING.md#sending-a-pull-request)
 
 ---
 
 ## License
 
-MIT — see [LICENSE](./LICENSE) for details.
+MIT 
 
----
-
-Made with [create-react-native-library](https://github.com/callstack/react-native-builder-bob)

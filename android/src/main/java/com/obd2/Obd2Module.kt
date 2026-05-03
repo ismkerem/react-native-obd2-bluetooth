@@ -68,38 +68,54 @@ class Obd2Module(reactContext: ReactApplicationContext) :
   @RequiresPermission(Manifest.permission.BLUETOOTH_SCAN)
   override fun connect(macAddress: String?, promise: Promise?) {
     if (bluetoothAdapter == null) {
-      promise?.reject("BLUETOOTH_UNAVAILABLE", "Cihazda Bluetooth donanımı yok.")
+      promise?.reject("BLUETOOTH_UNAVAILABLE", "The device does not have Bluetooth functionality.")
       return
     }
     if (!bluetoothAdapter.isEnabled) {
-      promise?.reject("BLUETOOTH_NOT_ENABLED", "Bluetooth etkin değil.")
+      promise?.reject("BLUETOOTH_NOT_ENABLED", "Bluetooth is not enabled")
       return
     }
-    try {
-      val device: BluetoothDevice = bluetoothAdapter.getRemoteDevice(macAddress)
-      bluetoothSocket = device.createRfcommSocketToServiceRecord(SSP_UUID)
 
-      bluetoothAdapter.cancelDiscovery()
+    // Run on a background thread — connect() is a blocking call and must
+    // never block the React Native JS/UI thread.
+    Thread {
+      try {
+        val device: BluetoothDevice = bluetoothAdapter.getRemoteDevice(macAddress)
+        val socket = device.createRfcommSocketToServiceRecord(SSP_UUID)
+        bluetoothSocket = socket
 
-      bluetoothSocket?.connect()
-      inputStream = bluetoothSocket?.inputStream
-      outputStream = bluetoothSocket?.outputStream
+        bluetoothAdapter.cancelDiscovery()
 
-      sendCommand("ATZ") // Reset
-      Thread.sleep(500)
-      sendCommand("ATE0") // Echo off
-      Thread.sleep(500)
-      sendCommand("ATL0") // satır atlamayı kapat
-      Thread.sleep(500)
-      sendCommand("ATSP0") //protokol otomatik
+        val connectThread = Thread { socket.connect() }
+        connectThread.start()
+        connectThread.join(10_000L)
 
-      val stateMap = Arguments.createMap()
-      stateMap.putString("state", "connected")
-      sendEvent("obd2_connection_state_changed", stateMap)
-      promise?.resolve(true)
-    } catch (e: Exception) {
-      promise?.reject("CONNECTION_FAILED", "Bağlantı kurulamadı: ${e.message}")
-    }
+        if (connectThread.isAlive) {
+          connectThread.interrupt()
+          socket.close()
+          bluetoothSocket = null
+          promise?.reject("CONNECTION_TIMEOUT", "Bağlantı zaman aşımına uğradı.")
+          return@Thread
+        }
+
+        inputStream = socket.inputStream
+        outputStream = socket.outputStream
+
+        // ELM327 initialization — sendCommand already blocks until the '>' prompt,
+        // so no Thread.sleep() is needed between commands.
+        sendCommand("ATZ")   // Reset
+        sendCommand("ATE0")  // Echo off
+        sendCommand("ATL0")  // Linefeed off
+        sendCommand("ATSP0") // Auto-detect protocol
+
+        val stateMap = Arguments.createMap()
+        stateMap.putString("state", "connected")
+        sendEvent("obd2_connection_state_changed", stateMap)
+        promise?.resolve(true)
+      } catch (e: Exception) {
+        promise?.reject("CONNECTION_FAILED", "Bağlantı kurulamadı: ${e.message}")
+      }
+    }.start()
   }
 
   override fun disconnect(promise: Promise?) {
@@ -108,11 +124,15 @@ class Obd2Module(reactContext: ReactApplicationContext) :
       inputStream?.close()
       outputStream?.close()
       bluetoothSocket?.close()
+      // Null out streams so sendCommand returns early if called after disconnect
+      inputStream = null
+      outputStream = null
+      bluetoothSocket = null
 
       val stateMap = Arguments.createMap()
       stateMap.putString("state", "disconnected")
       sendEvent("obd2_connection_state_changed", stateMap)
-
+      promise?.resolve(true)
     } catch (e: Exception) {
       promise?.reject("DISCONNECT_ERROR", "Unable to disconnect: ${e.message}")
     }
@@ -124,16 +144,13 @@ class Obd2Module(reactContext: ReactApplicationContext) :
   }
 
   override fun getSupportedData(promise: Promise?) {
-
-    var map = Arguments.createMap()
-
-    val response = sendCommand("00")
-
-    map.putString("supportedPids",response)
-
-    sendEvent("SUPPORTED_PIDS",map)
-
-
+    try {
+      // Correct OBD2 command: service mode 01, PID 00 (supported PIDs 01–20)
+      val response = sendCommand("0100")
+      promise?.resolve(response)
+    } catch (e: Exception) {
+      promise?.reject("SUPPORTED_DATA_ERROR", "Failed to read supported PIDs: ${e.message}")
+    }
   }
 
   override fun startPolling(
@@ -163,8 +180,20 @@ class Obd2Module(reactContext: ReactApplicationContext) :
 
           Thread.sleep(intervalMs.toLong())
 
-        } catch (e: Exception) {
+        } catch (e: IOException) {
+          // Fatal: socket is dead — stop polling and notify JS.
           isPolling = false
+          val errMap = Arguments.createMap()
+          errMap.putString("message", "Polling stopped due to IO error: ${e.message}")
+          sendEvent("obd2_error", errMap)
+        } catch (e: InterruptedException) {
+          // Thread was interrupted by stopPolling() — exit cleanly.
+          isPolling = false
+        } catch (e: Exception) {
+          // Non-fatal (e.g. single PID timeout) — log and continue next cycle.
+          val errMap = Arguments.createMap()
+          errMap.putString("message", "PID error (continuing): ${e.message}")
+          sendEvent("obd2_error", errMap)
         }
       }
     }
@@ -207,6 +236,8 @@ class Obd2Module(reactContext: ReactApplicationContext) :
   }
 
 
+
+  @Synchronized
   private fun sendCommand(command: String): String {
     if (outputStream == null || inputStream == null) return ""
 
@@ -219,7 +250,7 @@ class Obd2Module(reactContext: ReactApplicationContext) :
       b = inputStream!!.read()
       if (b == -1) break
       val char = b.toChar()
-      if (char == '>') break // ELM327 prompt işareti
+      if (char == '>') break // ELM327 prompt — response complete
       if (char != '\r' && char != '\n' && char != ' ') {
         buffer.append(char)
       }

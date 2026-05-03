@@ -16,11 +16,7 @@
     "src",
     "lib",
     "android",
-    "ios",
-    "cpp",
-    "*.podspec",
     "react-native.config.js",
-    "!ios/build",
     "!android/build",
     "!android/gradle",
     "!android/gradlew",
@@ -33,14 +29,13 @@
   ],
   "scripts": {
     "example": "yarn workspace react-native-obd2-example",
-    "clean": "del-cli android/build example/android/build example/android/app/build example/ios/build lib",
+    "clean": "del-cli android/build example/android/build example/android/app/build lib",
     "prepare": "bob build",
     "typecheck": "tsc",
     "lint": "eslint \"**/*.{js,ts,tsx}\""
   },
   "keywords": [
     "react-native",
-    "ios",
     "android"
   ],
   "repository": {
@@ -70,7 +65,6 @@
     "eslint-config-prettier": "^10.1.8",
     "eslint-plugin-ft-flow": "^3.0.11",
     "eslint-plugin-prettier": "^5.5.5",
-    "lefthook": "^2.1.4",
     "prettier": "^3.8.1",
     "react": "19.2.3",
     "react-native": "0.85.0",
@@ -126,10 +120,9 @@
   },
   "create-react-native-library": {
     "type": "turbo-module",
-    "languages": "kotlin-objc",
+    "languages": "kotlin",
     "tools": [
-      "eslint",
-      "lefthook"
+      "eslint"
     ],
     "version": "0.62.0"
   }

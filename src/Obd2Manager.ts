@@ -27,16 +27,11 @@ class Obd2Manager {
 
     }) as (...args: unknown[]) => unknown);
 
-    const connListener = obd2Emitter.addListener(Obd2EventName.CONNECTION_STATE_CHANGED, ((event: { state: string }) => {
-      obd2Emitter.emit(Obd2EventName.CONNECTION_STATE_CHANGED, {
-        state: event.state,
-        device: null,
-        protocolVersion: null,
-        firmwareVersion: null
-      });
-    }) as (...args: unknown[]) => unknown);
+    // Note: CONNECTION_STATE_CHANGED from the native side is forwarded directly
+    // to all JS subscribers. We do NOT re-emit it here to avoid an infinite loop
+    // (listener → emit same event → triggers listener again).
 
-    this.nativeListeners.push(dataListener, connListener);
+    this.nativeListeners.push(dataListener);
   }
 
   public onPidData(pid: Obd2Pid, callback: (value: number) => void) {
@@ -53,9 +48,11 @@ class Obd2Manager {
   public async getSupportedData(): Promise<string[]> {
     const raw = await Obd2.getSupportedData();
 
+    // sendCommand on the native side already strips spaces, so the response
+    // arrives as "41001AF0" — match without spaces.
     const cleaned = raw
-      .replace(/41 00/i, "")
-      .replace(/\s/g, "");
+      .replace(/4100/i, '')
+      .replace(/\s/g, ''); // safety net in case spaces are ever present
 
     const parsed = Obd2Parser.parseSupportedPIDs(cleaned, 0x00);
 
@@ -89,7 +86,8 @@ class Obd2Manager {
 
 
   public async readAndParsePid(pid: Obd2Pid): Promise<number | null> {
-    const rawData = await Obd2.readPid(pid);
+    // Must prefix with service mode "01" — bare PID alone is not a valid OBD2 command.
+    const rawData = await Obd2.readPid(`01${pid}`);
     return Obd2Parser.parseRawData(pid, rawData);
   }
 
