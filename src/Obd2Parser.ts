@@ -2,6 +2,11 @@ import { Obd2Pid } from "./types/pids";
 
 export class Obd2Parser {
 
+  /** Reinterprets a 16-bit unsigned value as a two's-complement signed value. */
+  private static toSigned16(value: number): number {
+    return value >= 0x8000 ? value - 0x10000 : value;
+  }
+
   public static parseHexStringToBytes(raw: string, pid?: string): number[] {
     let clean = raw.replace(/[\r\n\s>]/g, '').toUpperCase();
 
@@ -99,12 +104,6 @@ export class Obd2Parser {
       case Obd2Pid.AUXILIARY_INPUT_STATUS:
       // --- PID 51: Fuel type — A (enum) ---
       case Obd2Pid.FUEL_TYPE:
-      // --- PID 8D: Throttle position G — A ---
-      case Obd2Pid.THROTTLE_POSITION_G:
-      // --- PID A4: Transmission gear — A ---
-      case Obd2Pid.TRANSMISSION_ACTUAL_GEAR:
-      // --- PID 87: Intake manifold absolute pressure — A ---
-      case Obd2Pid.INTAKE_MANIFOLD_ABSOLUTE_PRESSURE:
       // --- PID C8: NOx warning lamp — A (bit-encoded) ---
       case Obd2Pid.NOX_CONTROL_DIAGNOSTIC_WARNING_LAMP:
         return A;
@@ -115,8 +114,22 @@ export class Obd2Parser {
 
       // --- PID 10: MAF Air Flow Rate — ((A*256)+B)/100 → unit: g/s ---
       case Obd2Pid.MAF:
-      case Obd2Pid.MASS_AIR_FLOW_SENSOR:
         return ((A * 256) + B) / 100;
+
+      // --- PID 66: MAF sensor — A is a support bitmask, sensor A is in B/C:
+      //     ((B*256)+C)/32 → unit: g/s ---
+      case Obd2Pid.MASS_AIR_FLOW_SENSOR:
+        return ((B * 256) + C) / 32;
+
+      // --- PID 87: Intake manifold absolute pressure — A is a support bitmask,
+      //     sensor A is in B/C: ((B*256)+C)/32 → unit: kPa ---
+      case Obd2Pid.INTAKE_MANIFOLD_ABSOLUTE_PRESSURE:
+        return ((B * 256) + C) / 32;
+
+      // --- PID A4: Transmission actual gear — A is a support bitmask,
+      //     the ratio is in C/D: ((C*256)+D)/1000 → unit: ratio ---
+      case Obd2Pid.TRANSMISSION_ACTUAL_GEAR:
+        return ((C * 256) + D) / 1000;
 
       // --- PID 11: Throttle Position / 45: Relative Throttle / 47-4C: Absolute/Pedal pos ---
       // Formula: 100*A/255 → unit: %
@@ -137,8 +150,8 @@ export class Obd2Parser {
       case Obd2Pid.RELATIVE_ACCELERATOR_PEDAL_POSITION:
       // --- PID 5B: Hybrid battery pack remaining life ---
       case Obd2Pid.HYBRID_BATTERY_PACK_REMAINING_LIFE:
-      // --- PID 8E: Engine friction percent torque ---
-      case Obd2Pid.ENGINE_FRICTION_PERCENT_TORQUE:
+      // --- PID 8D: Throttle position G ---
+      case Obd2Pid.THROTTLE_POSITION_G:
         return (A * 100) / 255;
 
       // --- PIDs 14-1B: O2 Sensor Voltage+STFT — A/200 for voltage (ignore B for STFT) ---
@@ -183,9 +196,10 @@ export class Obd2Parser {
       case Obd2Pid.OXYGEN_SENSOR_8_AB:
         return (2 / 65536) * ((A * 256) + B); // Equivalence ratio
 
-      // --- PID 32: EVAP system vapor pressure (signed) — (((A*256)+B)-32768)/4 → unit: Pa ---
+      // --- PID 32: EVAP system vapor pressure — signed 16-bit / 4 → unit: Pa
+      //     (0x0000 must decode to 0 Pa, so A/B is two's complement, not biased) ---
       case Obd2Pid.EVAP_SYSTEM_VAPOR_PRESSURE:
-        return (((A * 256) + B) - 32768) / 4;
+        return this.toSigned16((A * 256) + B) / 4;
 
       // --- PIDs 34-3B: O2 Sensor C/D — equivalence ratio = (2/65536)*(A*256+B) ---
       case Obd2Pid.OXYGEN_SENSOR_1_CD:
@@ -244,7 +258,10 @@ export class Obd2Parser {
       // --- PID 61: Driver demand torque / 62: Actual torque — A-125 → unit: % ---
       case Obd2Pid.DRIVER_DEMAND_ENGINE_PERCENT_TORQUE:
       case Obd2Pid.ACTUAL_TORQUE:
-        // --- PID 8E: Engine friction torque — same formula ---
+      // --- PID 8E: Engine friction percent torque — same formula ---
+      case Obd2Pid.ENGINE_FRICTION_PERCENT_TORQUE:
+      // --- PID 64: Engine % torque data — 5 values, first one returned ---
+      case Obd2Pid.ENGINE_PERCENT_TORQUE_DATA:
         return A - 125;
 
       // --- PID 74: Turbocharger RPM — ((A*256)+B) → unit: rpm ---
@@ -257,12 +274,13 @@ export class Obd2Parser {
       case Obd2Pid.CHARGE_AIR_COOLER_TEMPERATURE:
         return (((A * 256) + B) * 0.1) - 40;
 
-      // --- PIDs 78-79: Exhaust Gas Temperature Bank 1/2 — ((A*256)+B)*0.1-40 → unit: °C ---
+      // --- PIDs 78-79 / 98-99: Exhaust Gas Temperature — A is a support bitmask,
+      //     sensor 1 is in B/C: (((B*256)+C)/10)-40 → unit: °C ---
       case Obd2Pid.EXHAUST_GAS_TEMPERATURE_BANK_1:
       case Obd2Pid.EXHAUST_GAS_TEMPERATURE_BANK_2:
       case Obd2Pid.EXHAUST_GAS_TEMPERATURE_SENSOR_1:
       case Obd2Pid.EXHAUST_GAS_TEMPERATURE_SENSOR_2:
-        return (((A * 256) + B) * 0.1) - 40;
+        return (((B * 256) + C) / 10) - 40;
 
       // --- PID 73: Exhaust Pressure — ((A*256)+B)*0.01 → unit: kPa ---
       case Obd2Pid.EXHAUST_PRESSURE:
@@ -318,8 +336,6 @@ export class Obd2Parser {
       case Obd2Pid.FREEZE_DTC:
       // --- PID 5F: Emission requirements — A (enum) ---
       case Obd2Pid.EMISSION_REQUIREMENTS:
-      // --- PID 64: Engine % torque data — A (5 values, return first) ---
-      case Obd2Pid.ENGINE_PERCENT_TORQUE_DATA:
       // --- PID 6C: Commanded throttle actuator control — A (bit-encoded) ---
       case Obd2Pid.COMMANDED_THROTTLE_ACTUATOR_CONTROL:
       // --- PID 71: Variable geometry turbo — A (bit-encoded) ---
@@ -392,9 +408,11 @@ export class Obd2Parser {
       case Obd2Pid.DIESEL_PARTICULATE_FILTER_TEMPERATURE:
         return (((A * 256) + B) * 0.1) - 40;
 
-      // --- PID 7F: Engine run time — (A*2^24)+(B*2^16)+(C*2^8)+D → unit: seconds ---
+      // --- PID 7F: Engine run time — A is a support bitmask, total run time is in
+      //     B..E: (B*2^24)+(C*2^16)+(D*2^8)+E → unit: seconds ---
       case Obd2Pid.ENGINE_RUN_TIME:
-        return B * Math.pow(2, 24) + C * Math.pow(2, 16) + D * Math.pow(2, 8) + E
+        return (B * 16777216) + (C * 65536) + (D * 256) + E;
+
       // --- PIDs 81-82: Engine run time for AECD — same 4-byte format ---
       case Obd2Pid.ENGINE_RUN_TIME_FOR_AECD_1:
       case Obd2Pid.ENGINE_RUN_TIME_FOR_AECD_2:
@@ -436,10 +454,19 @@ export class Obd2Parser {
   }
 
   public static parseSupportedPIDs(hex: string, base: number = 0x00): string[] {
-    let binary = "";
+    // Stop at the first non-hex character instead of letting parseInt() produce
+    // NaN — "NaN".padStart(4, "0") is 4 chars wide and would silently shift every
+    // following bit, yielding a plausible-looking but completely wrong PID list.
+    const clean = hex.replace(/\s/g, '').toUpperCase();
+    const validLength = clean.search(/[^0-9A-F]/);
+    const usable = validLength === -1 ? clean : clean.substring(0, validLength);
 
-    for (let i = 0; i < hex.length; i++) {
-      binary += parseInt(hex.charAt(i), 16)
+    // A supported-PID response carries exactly 4 data bytes (32 bits).
+    const nibbles = usable.substring(0, 8);
+
+    let binary = "";
+    for (let i = 0; i < nibbles.length; i++) {
+      binary += parseInt(nibbles.charAt(i), 16)
         .toString(2)
         .padStart(4, "0");
     }
@@ -457,5 +484,68 @@ export class Obd2Parser {
     }
 
     return supported;
+  }
+
+  /**
+   * Decodes a Mode 03 / 07 / 0A response into DTC strings (e.g. "P0301").
+   * Each code is two bytes: the top 2 bits select the category letter, the next
+   * 2 bits are the first digit, and the remaining 3 nibbles are digits 2-4.
+   * All-zero pairs are padding and are skipped.
+   */
+  public static parseDtcCodes(rawString: string, responseByte: number = 0x43): string[] {
+    const clean = rawString.replace(/[\r\n\s>]/g, '').toUpperCase();
+    const header = responseByte.toString(16).toUpperCase().padStart(2, '0');
+    const start = clean.indexOf(header);
+    if (start === -1) return [];
+
+    let payload = clean.substring(start + 2);
+
+    // Trim anything that is not hex, then keep whole bytes only.
+    const badIndex = payload.search(/[^0-9A-F]/);
+    if (badIndex !== -1) payload = payload.substring(0, badIndex);
+    payload = payload.substring(0, payload.length - (payload.length % 2));
+
+    // On CAN the response byte is followed by a DTC-count byte; on ISO 9141 /
+    // KWP2000 the codes start immediately. A leading "01" is also a legal DTC
+    // high byte (P01xx), so the two cannot be told apart by value — but they
+    // can by length: codes are two bytes each, so a payload with an odd number
+    // of bytes must carry the extra count byte.
+    const hasCountByte = (payload.length / 2) % 2 === 1;
+
+    return this.decodeDtcPairs(hasCountByte ? payload.substring(2) : payload);
+  }
+
+  private static decodeDtcPairs(payload: string): string[] {
+    const categories = ['P', 'C', 'B', 'U'];
+    const codes: string[] = [];
+
+    for (let i = 0; i + 4 <= payload.length; i += 4) {
+      const chunk = payload.substring(i, i + 4);
+      if (!/^[0-9A-F]{4}$/.test(chunk)) break;
+
+      const value = parseInt(chunk, 16);
+      if (value === 0) continue; // padding
+
+      const category = categories[(value >> 14) & 0x03] ?? 'P';
+      // Bits 13-8 hold digits 1-2 (digit 1 is 0-3, so it always renders as one
+      // hex char), bits 7-0 hold digits 3-4.
+      const highDigits = ((value >> 8) & 0x3f).toString(16).toUpperCase().padStart(2, '0');
+      const lowDigits = (value & 0xff).toString(16).toUpperCase().padStart(2, '0');
+
+      codes.push(`${category}${highDigits}${lowDigits}`);
+    }
+
+    return codes;
+  }
+
+  /**
+   * Decodes Mode 01 PID 01 (monitor status): MIL lamp state and stored DTC count.
+   */
+  public static parseMonitorStatus(rawString: string): { milOn: boolean; dtcCount: number } | null {
+    const bytes = this.parseHexStringToBytes(rawString, Obd2Pid.MONITOR_STATUS_SINCE_DTCS_CLEARED);
+    if (bytes.length < 3 || bytes[0] !== 0x41) return null;
+
+    const A = bytes[2] ?? 0;
+    return { milOn: (A & 0x80) !== 0, dtcCount: A & 0x7f };
   }
 }

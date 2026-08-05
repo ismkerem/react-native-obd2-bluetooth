@@ -1,6 +1,14 @@
 import { NativeEventEmitter } from 'react-native';
 import Obd2 from './NativeObd2';
-import { type BluetoothDevice, type DtcResult, Obd2ServiceMode } from './types/types';
+import {
+  type BluetoothDevice,
+  type DtcClearResult,
+  type DtcCode,
+  type DtcResult,
+  DtcCategory,
+  DtcStatus,
+  Obd2ServiceMode,
+} from './types/types';
 import { Obd2Parser } from './Obd2Parser';
 import { Obd2Pid } from './types/pids';
 import { Obd2EventName } from './types/eventName';
@@ -48,13 +56,24 @@ class Obd2Manager {
   public async getSupportedData(): Promise<string[]> {
     const raw = await Obd2.getSupportedData();
 
-    // sendCommand on the native side already strips spaces, so the response
-    // arrives as "41001AF0" — match without spaces.
-    const cleaned = raw
-      .replace(/4100/i, '')
-      .replace(/\s/g, ''); // safety net in case spaces are ever present
+    // Locate the "4100" response header and take exactly the 4 data bytes that
+    // follow. A plain string replace() was unsafe: the ELM327 can prefix the
+    // reply with "SEARCHING..." or a CAN header, and when several ECUs answer
+    // the payloads are concatenated — both cases produced bogus PID lists.
+    const bytes = Obd2Parser.parseHexStringToBytes(raw, Obd2Pid.SUPPORTED_INFO_01_20);
+    if (bytes.length < 6 || bytes[0] !== 0x41) return [];
 
-    const parsed = Obd2Parser.parseSupportedPIDs(cleaned, 0x00);
+    const hex = bytes
+      .slice(2, 6)
+      .map((b) => b.toString(16).toUpperCase().padStart(2, '0'))
+      .join('');
+
+    const parsed = Obd2Parser.parseSupportedPIDs(hex, 0x00);
+
+    obd2Emitter.emit(Obd2EventName.SUPPORTED_PIDS, {
+      pids: parsed,
+      timestamp: Date.now(),
+    });
 
     return parsed;
   }
@@ -92,12 +111,55 @@ class Obd2Manager {
   }
 
   public async readDtc(): Promise<DtcResult> {
-    const result = await Obd2.readDtc();
-    return result as unknown as DtcResult;
+    // The native side only returns { rawDtc: string }. Previously that object
+    // was cast straight to DtcResult, so `codes`, `milOn` and `dtcCount` were
+    // all undefined at runtime — decode them here instead.
+    const result = (await Obd2.readDtc()) as unknown as { rawDtc?: string };
+    const raw = result?.rawDtc ?? '';
+
+    const codes: DtcCode[] = Obd2Parser.parseDtcCodes(raw).map((code) => ({
+      code,
+      category: (code.charAt(0) as DtcCategory) ?? DtcCategory.POWERTRAIN,
+      status: DtcStatus.STORED,
+      description: null,
+    }));
+
+    // MIL state lives in Mode 01 PID 01, not in the Mode 03 reply.
+    let milOn = codes.length > 0;
+    let dtcCount = codes.length;
+    try {
+      const monitor = Obd2Parser.parseMonitorStatus(
+        await Obd2.readPid(`${Obd2ServiceMode.CURRENT_DATA}${Obd2Pid.MONITOR_STATUS_SINCE_DTCS_CLEARED}`)
+      );
+      if (monitor) {
+        milOn = monitor.milOn;
+        dtcCount = monitor.dtcCount;
+      }
+    } catch {
+      // Monitor status is optional — fall back to what Mode 03 reported.
+    }
+
+    const dtcResult: DtcResult = { codes, milOn, dtcCount, timestamp: Date.now() };
+    obd2Emitter.emit(Obd2EventName.DTC_RECEIVED, dtcResult);
+
+    return dtcResult;
   }
 
   public async clearDtc(): Promise<boolean> {
-    return await Obd2.clearDtc();
+    try {
+      const success = await Obd2.clearDtc();
+      const payload: DtcClearResult = { success, error: null, timestamp: Date.now() };
+      obd2Emitter.emit(Obd2EventName.DTC_CLEARED, payload);
+      return success;
+    } catch (error: any) {
+      const payload: DtcClearResult = {
+        success: false,
+        error: error?.message ?? 'Unknown error',
+        timestamp: Date.now(),
+      };
+      obd2Emitter.emit(Obd2EventName.DTC_CLEARED, payload);
+      throw error;
+    }
   }
 
 

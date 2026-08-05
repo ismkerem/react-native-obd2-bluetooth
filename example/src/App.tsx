@@ -1,4 +1,4 @@
-import { useState, useEffect } from 'react';
+import { useState, useEffect, useCallback } from 'react';
 import {
   StyleSheet, View, Text, TouchableOpacity,
   FlatList, PermissionsAndroid, Platform
@@ -28,6 +28,38 @@ export default function App() {
   const [fuelRate, setFuelRate] = useState<number>(0);
 
   const [errorMsg, setErrorMsg] = useState<string>('');
+
+  // --- Cihazları Getir ---
+  const loadDevices = useCallback(async () => {
+    try {
+      const pairedDevices = await Obd2Manager.getPairedDevices();
+      setDevices(pairedDevices);
+      setErrorMsg('');
+    } catch (e: any) {
+      setErrorMsg(e.message || 'Cihazlar alınamadı');
+    }
+  }, []);
+
+  // --- İzinler (Android 12+ ve Altı İçin) ---
+  const requestPermissions = useCallback(async () => {
+    if (Platform.OS === 'android') {
+      try {
+        if (Platform.Version >= 31) {
+          await PermissionsAndroid.requestMultiple([
+            PermissionsAndroid.PERMISSIONS.BLUETOOTH_CONNECT,
+            PermissionsAndroid.PERMISSIONS.BLUETOOTH_SCAN,
+          ]);
+        } else {
+          await PermissionsAndroid.request(
+            PermissionsAndroid.PERMISSIONS.ACCESS_FINE_LOCATION
+          );
+        }
+        loadDevices();
+      } catch (err) {
+        console.warn(err);
+      }
+    }
+  }, [loadDevices]);
 
   useEffect(() => {
     // 1. Android için gerekli Bluetooth izinlerini istiyoruz
@@ -68,10 +100,20 @@ export default function App() {
       }
     });
 
+    // 4. Kütüphaneden gelen hataları göster (bağlantı/polling sorunları
+    //    aksi hâlde sessizce kayboluyordu)
+    const errorListener = Obd2Manager.addListener(
+      Obd2EventName.ERROR,
+      (data) => setErrorMsg(data?.message ?? 'Bilinmeyen hata')
+    );
+
     // Sayfa kapandığında dinleyicileri temizle
     return () => {
       Obd2Manager.stopPolling();
-      Obd2Manager.disconnect();
+      // disconnect() bağlı değilken reject ediyor; yakalanmazsa
+      // "unhandled promise rejection" uyarısı düşüyor.
+      Obd2Manager.disconnect().catch(() => {});
+      errorListener.remove();
       rpmListener.remove();
       speedListener.remove();
       tempListener.remove();
@@ -85,39 +127,7 @@ export default function App() {
       fuelRateListener.remove();
       connListener.remove();
     };
-  }, []);
-
-  // --- İzinler (Android 12+ ve Altı İçin) ---
-  const requestPermissions = async () => {
-    if (Platform.OS === 'android') {
-      try {
-        if (Platform.Version >= 31) {
-          await PermissionsAndroid.requestMultiple([
-            PermissionsAndroid.PERMISSIONS.BLUETOOTH_CONNECT,
-            PermissionsAndroid.PERMISSIONS.BLUETOOTH_SCAN,
-          ]);
-        } else {
-          await PermissionsAndroid.request(
-            PermissionsAndroid.PERMISSIONS.ACCESS_FINE_LOCATION
-          );
-        }
-        loadDevices();
-      } catch (err) {
-        console.warn(err);
-      }
-    }
-  };
-
-  // --- Cihazları Getir ---
-  const loadDevices = async () => {
-    try {
-      const pairedDevices = await Obd2Manager.getPairedDevices();
-      setDevices(pairedDevices);
-      setErrorMsg('');
-    } catch (e: any) {
-      setErrorMsg(e.message || "Cihazlar alınamadı");
-    }
-  };
+  }, [requestPermissions]);
 
   // --- Bağlan / Bağlantıyı Kes ---
   const toggleConnection = async (macAddress: string) => {
