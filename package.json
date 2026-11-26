@@ -1,7 +1,7 @@
 {
-  "name": "react-native-obd2",
+  "name": "react-native-obd2-bluetooth",
   "version": "0.1.0",
-  "description": "Can connect the car",
+  "description": "React Native TurboModule for communicating with ELM327 OBD2 adapters over Classic Bluetooth (Android only, Bluetooth only)",
   "main": "./lib/module/index.js",
   "types": "./lib/typescript/src/index.d.ts",
   "exports": {
@@ -16,7 +16,6 @@
     "src",
     "lib",
     "android",
-    "react-native.config.js",
     "!android/build",
     "!android/gradle",
     "!android/gradlew",
@@ -36,7 +35,15 @@
   },
   "keywords": [
     "react-native",
-    "android"
+    "android",
+    "obd2",
+    "obd-ii",
+    "elm327",
+    "bluetooth",
+    "classic-bluetooth",
+    "turbomodule",
+    "automotive",
+    "diagnostics"
   ],
   "repository": {
     "type": "git",
@@ -49,7 +56,8 @@
   },
   "homepage": "https://github.com/ismkerem/react-native-obd2#readme",
   "publishConfig": {
-    "registry": "https://registry.npmjs.org/"
+    "registry": "https://registry.npmjs.org/",
+    "access": "public"
   },
   "devDependencies": {
     "@commitlint/config-conventional": "^20.5.0",

@@ -15,7 +15,7 @@ import Obd2Manager, {
   Obd2Pid,
   type BluetoothDevice,
   ConnectionState,
-} from 'react-native-obd2';
+} from 'react-native-obd2-bluetooth';
 
 export default function App() {
   const [devices, setDevices] = useState<BluetoothDevice[]>([]);

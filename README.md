@@ -1,20 +1,19 @@
-# react-native-obd2
+# react-native-obd2-bluetooth
 
-A React Native **TurboModule** for communicating with OBD2 adapters over **Classic Bluetooth**. Built for Android and implemented as a New Architecture module using the React Native codegen spec.
+A React Native **TurboModule** for communicating with ELM327 OBD2 adapters over **Classic Bluetooth**. Built for Android and implemented as a New Architecture module using the React Native codegen spec.
 
-> **⚠️ Hardware requirement:** Only **Bluetooth ELM327** adapters are supported. Wi-Fi and USB adapters are not supported.
-
-> **⚠️ Platform support:** Android only (Phase 1).
+> **⚠️ Platform & Hardware Support:** **Android only** and **Classic Bluetooth (ELM327) only** are supported. iOS, Wi-Fi, USB, and BLE (Bluetooth Low Energy) adapters are **not** supported.
 
 ---
 
 ## Features
 
-- 🔵 **Classic Bluetooth** — connects to paired ELM327 Bluetooth adapters
+- 🔵 **Classic Bluetooth only** — connects to paired ELM327 Classic Bluetooth adapters
+- 🤖 **Android only** — native Kotlin TurboModule built for React Native New Architecture
 - 📡 **Dynamic PID polling** — poll any combination of OBD2 PIDs at a configurable interval
 - 🔢 **Comprehensive PID parser** — auto-decodes raw hex responses for 100+ standard PIDs (`Obd2Pid` enum)
 - 🎯 **Event-driven API** — subscribe to individual PIDs via `onPidData` or listen to raw events with `addListener`
-- 🩺 **DTC support** — read and clear Diagnostic Trouble Codes (Service Mode 03 / 04)
+- 🩺 **DTC support** — read and clear Diagnostic Trouble Codes (Service Mode 03 / 04), including multi-frame ISO-TP CAN and multi-ECU responses
 - ✅ **TypeScript-first** — full type definitions included
 
 ---
@@ -23,27 +22,24 @@ A React Native **TurboModule** for communicating with OBD2 adapters over **Class
 
 | Requirement | Minimum |
 |---|---|
+| Platform | Android only (API 24+) |
 | React Native | 0.73+ (New Architecture) |
-| Android API | 24+ |
-| Bluetooth | Classic Bluetooth (ELM327 adapter) |
+| Connection | Classic Bluetooth only (paired ELM327 adapter) |
 
 ---
 
 ## Installation
 
-Clone or copy the library source into your project or workspace and link it locally.
-
 ```sh
-# In your app's package.json, add:
-"react-native-obd2": "file:../react-native-obd2"
+npm install react-native-obd2-bluetooth
+# or
+yarn add react-native-obd2-bluetooth
 ```
 
-Then install:
+The Android native module is autolinked automatically. Rebuild your Android app after installing:
 
 ```sh
-yarn install
-# or
-npm install
+npx react-native run-android
 ```
 
 ### Android Permissions
@@ -94,7 +90,7 @@ import Obd2Manager, {
   Obd2EventName,
   ConnectionState,
   type BluetoothDevice,
-} from 'react-native-obd2';
+} from 'react-native-obd2-bluetooth';
 ```
 
 ### 2. List paired devices
