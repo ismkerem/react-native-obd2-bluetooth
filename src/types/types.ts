@@ -2,7 +2,7 @@
 // OBD2 Classic Bluetooth - Type Definitions
 // ============================================================================
 
-import type { Obd2Pid } from "./pids";
+import type { Obd2Pid } from './pids';
 
 // ---------------------------------------------------------------------------
 // Connection & Bluetooth Types
@@ -29,9 +29,8 @@ export interface ConnectionInfo {
 }
 
 // ---------------------------------------------------------------------------
-// Connection & Bluetooth Types
+// Vehicle & Generic Data Types
 // ---------------------------------------------------------------------------
-
 
 export interface VehicleInfo {
   vin: string | null;
@@ -43,8 +42,9 @@ export interface GenericObd2Data {
   value: number;
   timestamp: number;
 }
+
 // ---------------------------------------------------------------------------
-// Connection & Bluetooth Types
+// Diagnostic Trouble Code (DTC) Types
 // ---------------------------------------------------------------------------
 
 export enum DtcCategory {
@@ -80,15 +80,15 @@ export interface DtcClearResult {
   timestamp: number;
 }
 
-
 export interface SupportedPidsResult {
   pids: string[];
   timestamp: number;
 }
 
 // ---------------------------------------------------------------------------
-// Connection & Bluetooth Types
+// Freeze Frame, Events, Errors & Configuration Types
 // ---------------------------------------------------------------------------
+
 export interface FreezeFrameData {
   dtcCode: string;
   rpm: number | null;
@@ -126,7 +126,6 @@ export enum Obd2ErrorCode {
   UNKNOWN_ERROR = 'UNKNOWN_ERROR',
 }
 
-
 export interface Obd2Config {
   pollingIntervalMs?: number;
   commandTimeoutMs?: number;
@@ -138,17 +137,15 @@ export interface Obd2Config {
   adaptiveTiming?: boolean;
 }
 
-
-
 export enum Obd2ServiceMode {
-  CURRENT_DATA = "01",
-  FREEZE_DATA = "02",
-  DIAGNOSTIC_TROUBLE_CODES = "03",
-  CLEAR_DIAGNOSTIC_TROUBLE_CODES = "04",
-  TEST_OXYGEN_SENSOR = "05",
-  TEST_SYSTEM_MONITORING = "06",
-  PENDING_DIAGNOSTIC_TROUBLE_CODE = "07",
-  CONTROL_OPERATION_SYSTEM = "08",
-  VEHICLE_INFO = "09",
-  PERMANENT_DIAGNOSTIC_TROUBLE_CODE = "0A"
+  CURRENT_DATA = '01',
+  FREEZE_DATA = '02',
+  DIAGNOSTIC_TROUBLE_CODES = '03',
+  CLEAR_DIAGNOSTIC_TROUBLE_CODES = '04',
+  TEST_OXYGEN_SENSOR = '05',
+  TEST_SYSTEM_MONITORING = '06',
+  PENDING_DIAGNOSTIC_TROUBLE_CODE = '07',
+  CONTROL_OPERATION_SYSTEM = '08',
+  VEHICLE_INFO = '09',
+  PERMANENT_DIAGNOSTIC_TROUBLE_CODE = '0A',
 }

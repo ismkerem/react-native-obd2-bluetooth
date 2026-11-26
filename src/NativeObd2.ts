@@ -1,13 +1,10 @@
 import { TurboModuleRegistry, type TurboModule } from 'react-native';
 
-
 export interface Spec extends TurboModule {
   getPairedDevices(): Promise<Object[]>;
   connect(macAddress: string): Promise<boolean>;
   disconnect(): Promise<boolean>;
   getConnectionState(): Promise<string>;
-
-
 
   getSupportedData(): Promise<string>;
   startPolling(pids: string[], intervalMs: number): void;

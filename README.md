@@ -54,6 +54,7 @@ Add the following permissions to your app's `AndroidManifest.xml`:
 <!-- Android 11 and below -->
 <uses-permission android:name="android.permission.BLUETOOTH" android:maxSdkVersion="30" />
 <uses-permission android:name="android.permission.BLUETOOTH_ADMIN" android:maxSdkVersion="30" />
+<uses-permission android:name="android.permission.ACCESS_FINE_LOCATION" android:maxSdkVersion="30" />
 
 <!-- Android 12+ -->
 <uses-permission android:name="android.permission.BLUETOOTH_CONNECT" />
@@ -111,18 +112,29 @@ const devices: BluetoothDevice[] = await Obd2Manager.getPairedDevices();
 const success = await Obd2Manager.connect('00:1D:A5:02:03:9C'); // MAC address
 ```
 
-### 4. Listen to connection state changes
+### 4. Listen to connection state & errors
 
 ```ts
-const listener = Obd2Manager.addListener(
+const connListener = Obd2Manager.addListener(
   Obd2EventName.CONNECTION_STATE_CHANGED,
   (data) => {
     console.log(data.state); // 'connecting' | 'connected' | 'disconnected' | 'error'
+    if (data.message) {
+      console.log(data.message);
+    }
+  }
+);
+
+const errorListener = Obd2Manager.addListener(
+  Obd2EventName.ERROR,
+  (err) => {
+    console.warn(err.code, err.message); // { code, message, details, timestamp }
   }
 );
 
 // Cleanup
-listener.remove();
+connListener.remove();
+errorListener.remove();
 ```
 
 ### 5. Start polling PIDs
@@ -172,22 +184,27 @@ const raw = await Obd2Manager.readPid('010C');
 
 ### 8. Query supported PIDs
 
+Automatically chains across all advertised PID ranges (`01–20`, `21–40`, `41–60`, … up to `C1–E0`) and combines multi-ECU responses:
+
 ```ts
 const supported: string[] = await Obd2Manager.getSupportedData();
-console.log(supported); // ['0C', '0D', '05', ...]
+console.log(supported); // ['01', '04', '05', '0C', '0D', '20', '2F', ...]
 ```
 
 ### 9. Read & clear DTCs
 
+Supports single-frame, multi-frame ISO-TP CAN, and multi-ECU responses:
+
 ```ts
-// Read Diagnostic Trouble Codes
+// Read Diagnostic Trouble Codes (Mode 03 + Mode 01 PID 01 MIL status)
 const result = await Obd2Manager.readDtc();
 console.log(result.milOn);    // MIL (check engine light) status
 console.log(result.dtcCount); // Number of codes
 console.log(result.codes);    // Array of DtcCode objects
 
-// Clear DTCs
-await Obd2Manager.clearDtc();
+// Clear DTCs (Mode 04 — returns true only when ECU confirms with 0x44)
+const cleared = await Obd2Manager.clearDtc();
+console.log(`Cleared: ${cleared}`);
 ```
 
 ### 10. Stop polling & disconnect
@@ -214,24 +231,24 @@ await Obd2Manager.disconnect();
 | `onPidData` | `(pid: Obd2Pid, callback: (value: number) => void) => EmitterSubscription` | Subscribes to decoded data for a specific PID |
 | `readPid` | `(pid: string) => Promise<string>` | Sends a raw OBD2 command and returns the raw response |
 | `readAndParsePid` | `(pid: Obd2Pid) => Promise<number \| null>` | Reads and decodes a single PID |
-| `getSupportedData` | `() => Promise<string[]>` | Queries which PIDs the vehicle supports |
-| `readDtc` | `() => Promise<DtcResult>` | Reads stored Diagnostic Trouble Codes |
-| `clearDtc` | `() => Promise<boolean>` | Clears stored DTCs |
+| `getSupportedData` | `() => Promise<string[]>` | Queries all advertised supported PID ranges across responding ECUs |
+| `readDtc` | `() => Promise<DtcResult>` | Reads stored Diagnostic Trouble Codes (supports multi-frame CAN & multi-ECU) and MIL status |
+| `clearDtc` | `() => Promise<boolean>` | Clears stored DTCs and returns `true` when confirmed by the ECU (`0x44`) |
 | `addListener` | `(event: Obd2EventName, callback) => EmitterSubscription` | Subscribes to a raw library event |
-| `removeAllListeners` | `(event: Obd2EventName) => void` | Removes all listeners for a given event |
+| `removeAllListeners` | `(event: Obd2EventName) => void` | Removes user listeners for a given event (keeps internal polling bridge intact) |
 
 ### `Obd2EventName`
 
-| Event | Description |
-|---|---|
-| `CONNECTION_STATE_CHANGED` | Fired when connection state changes |
-| `PID_DATA` | Fired for each decoded PID value from polling |
-| `DATA` | Raw data event from the native layer |
-| `DTC_RECEIVED` | Fired when DTCs are read |
-| `DTC_CLEARED` | Fired when DTCs are cleared |
-| `SUPPORTED_PIDS` | Fired with the list of supported PIDs |
-| `RAW_DATA` | Fired with raw command/response pairs |
-| `ERROR` | Fired on library errors |
+| Event | Payload | Description |
+|---|---|---|
+| `CONNECTION_STATE_CHANGED` | `{ state: ConnectionState, message?: string }` | Fired when connection state changes |
+| `PID_DATA` | `{ pid: string, value: number, timestamp: number }` | Fired for each decoded PID value from polling |
+| `DATA` | `{ pid: string, raw: string }` | Raw polling response event from the native layer |
+| `DTC_RECEIVED` | `DtcResult` | Fired when DTCs are read |
+| `DTC_CLEARED` | `DtcClearResult` | Fired when DTC clear completes or fails |
+| `SUPPORTED_PIDS` | `SupportedPidsResult` | Fired with the list of supported PIDs |
+| `ERROR` | `Obd2Error` | Fired on connection, timeout, or polling errors |
+| `RAW_DATA` | `RawDataEvent` | Reserved event name for raw command/response pairs |
 
 ### Key Types
 
@@ -257,10 +274,23 @@ interface DtcResult {
 }
 
 interface DtcCode {
-  code: string;       // e.g. 'P0300'
+  code: string;          // e.g. 'P0300'
   category: DtcCategory; // 'P' | 'C' | 'B' | 'U'
-  status: DtcStatus;  // 'active' | 'stored' | 'pending'
+  status: DtcStatus;     // 'active' | 'stored' | 'pending'
   description: string | null;
+}
+
+interface DtcClearResult {
+  success: boolean;
+  error: string | null;
+  timestamp: number;
+}
+
+interface Obd2Error {
+  code: Obd2ErrorCode;
+  message: string;
+  details: string | null;
+  timestamp: number;
 }
 ```
 

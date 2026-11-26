@@ -1,7 +1,12 @@
 import { useState, useEffect, useCallback } from 'react';
 import {
-  StyleSheet, View, Text, TouchableOpacity,
-  FlatList, PermissionsAndroid, Platform
+  StyleSheet,
+  View,
+  Text,
+  TouchableOpacity,
+  FlatList,
+  PermissionsAndroid,
+  Platform,
 } from 'react-native';
 
 // Ana Kütüphanemizi import ediyoruz!
@@ -9,12 +14,14 @@ import Obd2Manager, {
   Obd2EventName,
   Obd2Pid,
   type BluetoothDevice,
-  ConnectionState
+  ConnectionState,
 } from 'react-native-obd2';
 
 export default function App() {
   const [devices, setDevices] = useState<BluetoothDevice[]>([]);
-  const [connectionState, setConnectionState] = useState<string>(ConnectionState.DISCONNECTED);
+  const [connectionState, setConnectionState] = useState<string>(
+    ConnectionState.DISCONNECTED
+  );
   const [rpm, setRpm] = useState<number>(0);
   const [speed, setSpeed] = useState<number>(0);
   const [coolantTemp, setCoolantTemp] = useState<number>(0);
@@ -36,7 +43,7 @@ export default function App() {
       setDevices(pairedDevices);
       setErrorMsg('');
     } catch (e: any) {
-      setErrorMsg(e.message || 'Cihazlar alınamadı');
+      setErrorMsg(e?.message || 'Cihazlar alınamadı');
     }
   }, []);
 
@@ -67,51 +74,80 @@ export default function App() {
 
     // 2. Eventleri Dinlemeye Başla
     const rpmListener = Obd2Manager.onPidData(Obd2Pid.RPM, (v) => setRpm(v));
-    const speedListener = Obd2Manager.onPidData(Obd2Pid.SPEED, (v) => setSpeed(v));
-    const tempListener = Obd2Manager.onPidData(Obd2Pid.COOLANT_TEMPERATURE, (v) => setCoolantTemp(v));
-    const loadListener = Obd2Manager.onPidData(Obd2Pid.ENGINE_LOAD, (v) => setEngineLoad(v));
-    const fuelLvlListener = Obd2Manager.onPidData(Obd2Pid.FUEL_LEVEL, (v) => setFuelLevel(v));
+    const speedListener = Obd2Manager.onPidData(Obd2Pid.SPEED, (v) =>
+      setSpeed(v)
+    );
+    const tempListener = Obd2Manager.onPidData(
+      Obd2Pid.COOLANT_TEMPERATURE,
+      (v) => setCoolantTemp(v)
+    );
+    const loadListener = Obd2Manager.onPidData(Obd2Pid.ENGINE_LOAD, (v) =>
+      setEngineLoad(v)
+    );
+    const fuelLvlListener = Obd2Manager.onPidData(Obd2Pid.FUEL_LEVEL, (v) =>
+      setFuelLevel(v)
+    );
     const mafListener = Obd2Manager.onPidData(Obd2Pid.MAF, (v) => setMaf(v));
-    const pressureListener = Obd2Manager.onPidData(Obd2Pid.MANIFOLD_PRESSURE, (v) => setManifoldPressure(v));
-    const throttleListener = Obd2Manager.onPidData(Obd2Pid.THROTTLE_POSITION, (v) => setThrottlePosition(v));
-    const torqueListener = Obd2Manager.onPidData(Obd2Pid.ACTUAL_TORQUE, (v) => setActualTorque(v));
-    const fuelSysListener = Obd2Manager.onPidData(Obd2Pid.FUEL_SYSTEM_STATUS, (v) => setFuelSystemStatus(v));
-    const fuelRateListener = Obd2Manager.onPidData(Obd2Pid.FUEL_RATE, (v) => setFuelRate(v));
+    const pressureListener = Obd2Manager.onPidData(
+      Obd2Pid.MANIFOLD_PRESSURE,
+      (v) => setManifoldPressure(v)
+    );
+    const throttleListener = Obd2Manager.onPidData(
+      Obd2Pid.THROTTLE_POSITION,
+      (v) => setThrottlePosition(v)
+    );
+    const torqueListener = Obd2Manager.onPidData(Obd2Pid.ACTUAL_TORQUE, (v) =>
+      setActualTorque(v)
+    );
+    const fuelSysListener = Obd2Manager.onPidData(
+      Obd2Pid.FUEL_SYSTEM_STATUS,
+      (v) => setFuelSystemStatus(v)
+    );
+    const fuelRateListener = Obd2Manager.onPidData(Obd2Pid.FUEL_RATE, (v) =>
+      setFuelRate(v)
+    );
 
     // 3. Bağlantı Durumu Eventini Dinle
-    const connListener = Obd2Manager.addListener(Obd2EventName.CONNECTION_STATE_CHANGED, (data) => {
-      setConnectionState(data.state);
+    const connListener = Obd2Manager.addListener(
+      Obd2EventName.CONNECTION_STATE_CHANGED,
+      (data) => {
+        setConnectionState(data.state);
 
-      // Eğer bağlantı başarılı olduysa, otomatik Polling (okuma) başlatalım
-      if (data.state === 'connected') {
-        Obd2Manager.startPolling([
-          Obd2Pid.RPM,
-          Obd2Pid.SPEED,
-          Obd2Pid.COOLANT_TEMPERATURE,
-          Obd2Pid.ENGINE_LOAD,
-          Obd2Pid.FUEL_LEVEL,
-          Obd2Pid.MAF,
-          Obd2Pid.MANIFOLD_PRESSURE,
-          Obd2Pid.THROTTLE_POSITION,
-          Obd2Pid.ACTUAL_TORQUE,
-          Obd2Pid.FUEL_SYSTEM_STATUS,
-          Obd2Pid.FUEL_RATE,
-        ], 500);
+        if (data.state === ConnectionState.CONNECTED) {
+          setErrorMsg('');
+          // Bağlantı başarılı olduysa otomatik Polling (okuma) başlat
+          Obd2Manager.startPolling(
+            [
+              Obd2Pid.RPM,
+              Obd2Pid.SPEED,
+              Obd2Pid.COOLANT_TEMPERATURE,
+              Obd2Pid.ENGINE_LOAD,
+              Obd2Pid.FUEL_LEVEL,
+              Obd2Pid.MAF,
+              Obd2Pid.MANIFOLD_PRESSURE,
+              Obd2Pid.THROTTLE_POSITION,
+              Obd2Pid.ACTUAL_TORQUE,
+              Obd2Pid.FUEL_SYSTEM_STATUS,
+              Obd2Pid.FUEL_RATE,
+            ],
+            500
+          );
+        } else if (data.state === ConnectionState.ERROR && data.message) {
+          setErrorMsg(data.message);
+        }
       }
-    });
+    );
 
     // 4. Kütüphaneden gelen hataları göster (bağlantı/polling sorunları
     //    aksi hâlde sessizce kayboluyordu)
-    const errorListener = Obd2Manager.addListener(
-      Obd2EventName.ERROR,
-      (data) => setErrorMsg(data?.message ?? 'Bilinmeyen hata')
+    const errorListener = Obd2Manager.addListener(Obd2EventName.ERROR, (data) =>
+      setErrorMsg(data?.message ?? 'Bilinmeyen hata')
     );
 
     // Sayfa kapandığında dinleyicileri temizle
     return () => {
       Obd2Manager.stopPolling();
-      // disconnect() bağlı değilken reject ediyor; yakalanmazsa
-      // "unhandled promise rejection" uyarısı düşüyor.
+      // disconnect() hata dönerse "unhandled promise rejection" oluşmasın.
       Obd2Manager.disconnect().catch(() => {});
       errorListener.remove();
       rpmListener.remove();
@@ -132,15 +168,25 @@ export default function App() {
   // --- Bağlan / Bağlantıyı Kes ---
   const toggleConnection = async (macAddress: string) => {
     try {
-      if (connectionState === 'connected') {
+      setErrorMsg('');
+      if (connectionState === ConnectionState.CONNECTED) {
         await Obd2Manager.disconnect();
       } else {
         setConnectionState(ConnectionState.CONNECTING);
         await Obd2Manager.connect(macAddress);
       }
     } catch (e: any) {
-      setErrorMsg(e.message);
+      setErrorMsg(e?.message || 'Bağlantı hatası');
       setConnectionState(ConnectionState.DISCONNECTED);
+    }
+  };
+
+  const handleDisconnect = async () => {
+    try {
+      setErrorMsg('');
+      await Obd2Manager.disconnect();
+    } catch (e: any) {
+      setErrorMsg(e?.message || 'Bağlantı kesilemedi');
     }
   };
 
@@ -151,7 +197,9 @@ export default function App() {
       onPress={() => toggleConnection(item.address)}
       disabled={connectionState === ConnectionState.CONNECTING}
     >
-      <Text style={styles.text}>Cihaz: {item.name} ({item.address})</Text>
+      <Text style={styles.text}>
+        Cihaz: {item.name} ({item.address})
+      </Text>
     </TouchableOpacity>
   );
 
@@ -162,24 +210,29 @@ export default function App() {
       <Text style={styles.text}>Durum: {connectionState}</Text>
       {errorMsg !== '' && <Text style={styles.text}>Hata: {errorMsg}</Text>}
 
-      {connectionState === 'connected' ? (
+      {connectionState === ConnectionState.CONNECTED ? (
         <View style={styles.dataContainer}>
           <Text style={styles.text}>RPM: {Math.round(rpm)}</Text>
           <Text style={styles.text}>Hız: {speed} km/h</Text>
           <Text style={styles.text}>Motor Isısı: {coolantTemp} °C</Text>
           <Text style={styles.text}>Motor Yükü: %{Math.round(engineLoad)}</Text>
-          <Text style={styles.text}>Yakıt Seviyesi: %{Math.round(fuelLevel)}</Text>
+          <Text style={styles.text}>
+            Yakıt Seviyesi: %{Math.round(fuelLevel)}
+          </Text>
           <Text style={styles.text}>MAF: {maf} g/s</Text>
-          <Text style={styles.text}>Manifold Basıncı: {manifoldPressure} kPa</Text>
-          <Text style={styles.text}>Gaz Kelebeği: %{Math.round(throttlePosition)}</Text>
+          <Text style={styles.text}>
+            Manifold Basıncı: {manifoldPressure} kPa
+          </Text>
+          <Text style={styles.text}>
+            Gaz Kelebeği: %{Math.round(throttlePosition)}
+          </Text>
           <Text style={styles.text}>Tork: %{Math.round(actualTorque)}</Text>
-          <Text style={styles.text}>Yakıt Sistemi Durumu: {fuelSystemStatus}</Text>
+          <Text style={styles.text}>
+            Yakıt Sistemi Durumu: {fuelSystemStatus}
+          </Text>
           <Text style={styles.text}>Yakıt Tüketimi: {fuelRate} L/h</Text>
 
-          <TouchableOpacity
-            style={styles.button}
-            onPress={() => Obd2Manager.disconnect()}
-          >
+          <TouchableOpacity style={styles.button} onPress={handleDisconnect}>
             <Text style={styles.text}>[ Bağlantıyı Kes ]</Text>
           </TouchableOpacity>
         </View>
@@ -217,6 +270,7 @@ const styles = StyleSheet.create({
     color: '#000',
   },
   dataContainer: {
+    flex: 1,
     marginTop: 20,
   },
   text: {
@@ -232,5 +286,5 @@ const styles = StyleSheet.create({
   button: {
     marginTop: 20,
     padding: 10,
-  }
+  },
 });
